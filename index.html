@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Capy Care Shelter</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #2b1d12; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #4a2f1b; }
+  canvas { display: block; touch-action: none; }
+  .panel { background: #fff6e6ee; border: 3px solid #8a5a33; border-radius: 14px; box-shadow: 0 4px 0 #5c3a1f55; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #top { position: absolute; top: 10px; left: 10px; padding: 8px 12px; min-width: 190px; font-size: 14px; }
+  #coins { font-size: 22px; font-weight: bold; }
+  .bar { height: 9px; background: #e6d3b4; border-radius: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #7cb342; transition: width .2s; }
+  #status { position: absolute; top: 10px; right: 10px; padding: 8px 10px; width: 210px; font-size: 12px; }
+  .capy { margin-bottom: 7px; }
+  .capy b { font-size: 13px; }
+  .row { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 4px; margin-top: 2px; }
+  #task { position: absolute; top: 108px; left: 10px; padding: 7px 12px; font-size: 13px; max-width: 230px; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0006; }
+  #prompt { position: absolute; left: 50%; top: 56%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px; font-weight: bold; white-space: nowrap; display: none; }
+  #progress { position: absolute; left: 50%; top: 63%; width: 160px; margin-left: -80px; display: none; }
+  #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 8px 16px; font-weight: bold; opacity: 0; transition: opacity .3s; white-space: nowrap; font-size: 14px; }
+  #hotbar { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: auto; }
+  .slot { width: 66px; height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font-size: 11px; position: relative; }
+  .slot span { font-size: 24px; }
+  .slot.on { background: #ffd66b; transform: translateY(-6px); }
+  .slot em { position: absolute; top: 1px; left: 5px; font-style: normal; opacity: .6; }
+  .slot u { position: absolute; top: 1px; right: 5px; text-decoration: none; font-weight: bold; }
+  button { font: inherit; font-weight: bold; color: #4a2f1b; background: #ffd66b; border: 3px solid #8a5a33; border-radius: 10px; padding: 7px 14px; cursor: pointer; }
+  button:disabled { background: #ddd0bb; cursor: default; opacity: .7; }
+  #shopBtn { position: absolute; bottom: 14px; right: 10px; pointer-events: auto; }
+  .overlay { position: fixed; inset: 0; background: #2b1d12aa; display: none; align-items: center; justify-content: center; z-index: 10; padding: 12px; }
+  .box { padding: 18px; width: 560px; max-width: 100%; max-height: 100%; overflow: auto; }
+  .box h1 { font-size: 30px; text-align: center; }
+  .box p, .box li { font-size: 14px; line-height: 1.5; }
+  .box ul { margin: 10px 0 14px 20px; }
+  .center { text-align: center; }
+  #items { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+  .item { padding: 8px; text-align: center; font-size: 12px; }
+  .item .ic { font-size: 30px; }
+  .item button { margin-top: 5px; padding: 3px 9px; font-size: 12px; }
+  #who { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  #who button { background: #fff; }
+  #who button.on { background: #ffd66b; }
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #status { transform: scale(.75); transform-origin: top right; }
+  body.touch #top, body.touch #task { transform: scale(.8); transform-origin: top left; }
+  body.touch #task { top: 90px; }
+  body.touch .slot { width: 48px; height: 50px; font-size: 9px; }
+  body.touch .slot span { font-size: 19px; }
+  body.touch #shopBtn { bottom: 72px; }
+  #joy { position: absolute; left: 22px; bottom: 80px; width: 110px; height: 110px; border-radius: 50%; background: #fff5; border: 3px solid #fff9; pointer-events: auto; touch-action: none; }
+  #knob { position: absolute; left: 32px; top: 32px; width: 40px; height: 40px; border-radius: 50%; background: #fff; }
+  #act { position: absolute; right: 18px; bottom: 130px; width: 80px; height: 80px; border-radius: 50%; pointer-events: auto; touch-action: none; }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; color: #fff; text-align: center; padding: 24px; z-index: 20; background: #2b1d12; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top" class="panel">
+    <div id="coins">🪙 0</div>
+    <div>Level <b id="lv">1</b> · <span id="xpt"></span></div>
+    <div class="bar"><i id="xp"></i></div>
+  </div>
+  <div id="task" class="panel"></div>
+  <div id="status" class="panel"></div>
+  <div id="cross"></div>
+  <div id="prompt" class="panel"></div>
+  <div id="progress" class="bar"><i></i></div>
+  <div id="toast" class="panel"></div>
+  <div id="hotbar"></div>
+  <button id="shopBtn">🛍️ Toko (B)</button>
+  <div id="touch">
+    <div id="joy"><div id="knob"></div></div>
+    <button id="act">AKSI</button>
+  </div>
+</div>
+
+<div id="start" class="overlay" style="display:flex">
+  <div class="box panel">
+    <h1>🦫 Capy Care Shelter</h1>
+    <p class="center">Hari pertamamu kerja di shelter capybara!</p>
+    <ul>
+      <li><b>W A S D</b> jalan, <b>mouse</b> lihat sekitar, <b>Shift</b> lari</li>
+      <li><b>Klik / E</b> untuk aksi (tahan untuk menyabun, membilas, menyapu)</li>
+      <li><b>1–6</b> atau scroll untuk ganti alat, <b>B</b> buka toko, <b>Esc</b> jeda</li>
+      <li>🥕 Ambil pakan di rak kiri, lalu kasih ke capybara</li>
+      <li>🧼 Sabuni capybara kotor, lalu bilas pakai 🚿</li>
+      <li>💩 Sekop kotoran, buang ke tong sampah hijau. 🧹 Sapu lumpur di lantai</li>
+    </ul>
+    <p class="center"><button id="play">Mulai main</button> <button id="reset">Hapus progres</button></p>
+  </div>
+</div>
+
+<div id="shop" class="overlay">
+  <div class="box panel">
+    <h1>🛍️ Toko Aksesoris</h1>
+    <p class="center">Koinmu: <b id="shopCoins"></b>. Sekali beli, bisa dipakai capybara mana saja.</p>
+    <div id="who"></div>
+    <div id="items"></div>
+    <p class="center"><button id="closeShop">Kembali</button></p>
+  </div>
+</div>
+<div id="err">Game gagal dimuat. Pastikan kamu online (library 3D diambil dari CDN) dan browser mendukung WebGL.</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script>
+  // tampilkan pesan kalau library gagal dimuat
+  setTimeout(() => { if (!window.gameReady) document.getElementById('err').style.display = 'flex'; }, 10000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) document.body.classList.add('touch');
+
+/* ================= DATA & SAVE ================= */
+const SAVE = 'capyShelterV1';
+const ITEMS = [
+  { id: 'yuzu',   name: 'Jeruk Yuzu',     ic: '🍊', slot: 'kepala', price: 30,  lv: 1 },
+  { id: 'bunga',  name: 'Bunga Sakura',   ic: '🌸', slot: 'kepala', price: 45,  lv: 1 },
+  { id: 'syal',   name: 'Syal Merah',     ic: '🧣', slot: 'leher',  price: 60,  lv: 1 },
+  { id: 'jerami', name: 'Topi Jerami',    ic: '👒', slot: 'kepala', price: 80,  lv: 2 },
+  { id: 'pita',   name: 'Dasi Kupu-kupu', ic: '🎀', slot: 'leher',  price: 90,  lv: 2 },
+  { id: 'kacamata', name: 'Kacamata Hitam', ic: '🕶️', slot: 'mata', price: 120, lv: 3 },
+  { id: 'pesta',  name: 'Topi Pesta',     ic: '🥳', slot: 'kepala', price: 140, lv: 3 },
+  { id: 'lonceng',name: 'Kalung Lonceng', ic: '🔔', slot: 'leher',  price: 160, lv: 4 },
+  { id: 'mahkota',name: 'Mahkota Raja',   ic: '👑', slot: 'kepala', price: 300, lv: 5 },
+];
+const fresh = () => ({
+  coins: 0, xp: 0, level: 1, owned: [],
+  capys: [
+    { name: 'Mochi', food: 45, clean: 35, love: 50, acc: {} },
+    { name: 'Kopi',  food: 30, clean: 70, love: 45, acc: {} },
+    { name: 'Boba',  food: 65, clean: 50, love: 30, acc: {} },
+  ],
+});
+let S = fresh();
+try { const d = JSON.parse(localStorage.getItem(SAVE)); if (d && d.capys) S = d; } catch (e) {}
+const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(S)); } catch (e) {} };
+
+/* ================= SUARA ================= */
+let ac;
+function beep(freqs, dur = .09, type = 'sine', vol = .08) {
+  if (!ac) return;
+  freqs.forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * dur;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+  });
+}
+const sfx = {
+  coin: () => beep([880, 1320]), pet: () => beep([520, 620, 700], .08, 'triangle'),
+  eat: () => beep([180, 150, 190, 140], .1, 'square', .03), scoop: () => beep([240, 330], .08, 'triangle'),
+  level: () => beep([523, 659, 784, 1046], .12, 'triangle'), no: () => beep([200, 150], .12, 'sawtooth', .04),
+  squeak: () => beep([900, 1150, 950], .06, 'sine', .05),
+};
+
+/* ================= SCENE ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#bfe3f5');
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, .05, 60);
+camera.rotation.order = 'YXZ';
+camera.position.set(0, 1.55, 5.6);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight('#fff4e0', '#8a6a4a', 1.9));
+const sun = new THREE.DirectionalLight('#ffe2b0', 1.5);
+sun.position.set(5, 9, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11 });
+sun.shadow.normalBias = .03;
+scene.add(sun);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const mats = {};
+const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: .9 }));
+function mesh(geo, color, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, typeof color === 'string' ? mat(color) : color);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
+}
+const box = (w, h, d, c, x, y, z, p) => mesh(new THREE.BoxGeometry(w, h, d), c, x, y, z, p);
+const cyl = (rt, rb, h, c, x, y, z, p, s = 16) => mesh(new THREE.CylinderGeometry(rt, rb, h, s), c, x, y, z, p);
+const ball = (r, c, x, y, z, p) => mesh(new THREE.SphereGeometry(r, 20, 14), c, x, y, z, p);
+function canvasTex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  return t;
+}
+function sign(text, w, h, x, y, z, ry = 0, bg = '#7a4a28') {
+  const t = canvasTex(512, Math.round(512 * h / w), (g, cw, ch) => {
+    g.fillStyle = bg; g.fillRect(0, 0, cw, ch);
+    g.strokeStyle = '#ffe3b0'; g.lineWidth = 12; g.strokeRect(8, 8, cw - 16, ch - 16);
+    g.fillStyle = '#fff6e6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = ch * .5; do { g.font = `bold ${size}px Trebuchet MS, sans-serif`; size -= 2; } while (g.measureText(text).width > cw - 50);
+    g.fillText(text, cw / 2, ch / 2);
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t }));
+  m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m;
+}
+
+/* ---------- ruangan ---------- */
+const floorTex = canvasTex(256, 256, (g) => {
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = ['#c99a66', '#bd8d5a', '#d1a470', '#c4935f'][i]; g.fillRect(i * 64, 0, 64, 256);
+    g.fillStyle = '#8a5f3a'; g.fillRect(i * 64, 0, 2, 256); g.fillRect(i * 64, (i * 97) % 256, 64, 2);
+  }
+}, 7, 6);
+const floor = mesh(new THREE.PlaneGeometry(18, 16), new THREE.MeshStandardMaterial({ map: floorTex }), 0, 0, -1);
+floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
+function wall(w, x, z, ry) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+  const a = box(w, 3.8, .2, '#f7e4c6', 0, 1.9, -.1, g);
+  const b = box(w, 1.1, .06, '#8fbfa4', 0, .55, .02, g);
+  const c = box(w, .1, .1, '#8a5a33', 0, 1.12, .03, g);
+  a.castShadow = b.castShadow = c.castShadow = false;
+}
+wall(18, 0, -9, 0); wall(18, 0, 7, Math.PI); wall(16, -9, -1, Math.PI / 2); wall(16, 9, -1, -Math.PI / 2);
+// jendela dengan pemandangan
+const viewTex = canvasTex(256, 160, g => {
+  g.fillStyle = '#aee0f7'; g.fillRect(0, 0, 256, 160);
+  g.fillStyle = '#fff'; [[50, 40], [70, 34], [92, 42], [180, 56], [200, 50]].forEach(p => { g.beginPath(); g.arc(p[0], p[1], 18, 0, 7); g.fill(); });
+  g.fillStyle = '#8cc56a'; g.beginPath(); g.arc(60, 210, 110, 0, 7); g.arc(210, 200, 90, 0, 7); g.fill();
+});
+[-5.5, 5.5].forEach(x => {
+  box(2.9, 1.9, .06, '#8a5a33', x, 2.25, -8.95);
+  mesh(new THREE.PlaneGeometry(2.7, 1.7), new THREE.MeshBasicMaterial({ map: viewTex }), x, 2.25, -8.9);
+  box(.08, 1.7, .04, '#8a5a33', x, 2.25, -8.87); box(2.7, .08, .04, '#8a5a33', x, 2.25, -8.87);
+});
+sign('🦫 CAPY CARE SHELTER 🦫', 5, .8, 0, 3, -8.88);
+// pintu masuk
+box(2, 2.7, .08, '#8a5a33', 0, 1.35, 6.96); box(1.7, 2.45, .1, '#b98556', 0, 1.3, 6.94);
+ball(.07, '#ffd66b', .6, 1.25, 6.86); sign('BUKA', 1, .35, 0, 3, 6.88, Math.PI, '#3d7a4e');
+
+const solids = []; // [minX, maxX, minZ, maxZ]
+const solid = (x, z, w, d) => solids.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
+const targets = []; // hitbox interaksi
+const invisible = new THREE.MeshBasicMaterial({ visible: false });
+function hitbox(w, h, d, x, y, z, data, parent = scene) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), invisible);
+  m.position.set(x, y, z); m.userData = data; parent.add(m); targets.push(m); return m;
+}
+
+/* ---------- kandang ---------- */
+const PEN = { x1: -5.2, x2: 5.2, z1: -8, z2: -.4 };
+const straw = canvasTex(256, 256, g => {
+  g.fillStyle = '#a9c46c'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    g.strokeStyle = ['#c9d98a', '#8fae55', '#e3cf80'][i % 3]; g.lineWidth = 2;
+    const x = Math.random() * 256, y = Math.random() * 256;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-9, 9), y + rand(-9, 9)); g.stroke();
+  }
+}, 4, 3);
+const ground = mesh(new THREE.PlaneGeometry(10.4, 7.6), new THREE.MeshStandardMaterial({ map: straw }), 0, .012, -4.2);
+ground.rotation.x = -Math.PI / 2; ground.castShadow = false;
+function fence(x1, z1, x2, z2) {
+  const len = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(len / .65), a = Math.atan2(-(z2 - z1), x2 - x1);
+  for (let i = 0; i <= n; i++) {
+    const x = x1 + (x2 - x1) * i / n, z = z1 + (z2 - z1) * i / n;
+    cyl(.05, .06, .75, '#a8703f', x, .375, z); ball(.065, '#a8703f', x, .76, z);
+  }
+  [.3, .58].forEach(y => box(len, .08, .05, '#c28a52', (x1 + x2) / 2, y, (z1 + z2) / 2).rotation.y = a);
+  solid((x1 + x2) / 2, (z1 + z2) / 2, Math.abs(x2 - x1) + .14, Math.abs(z2 - z1) + .14);
+}
+fence(PEN.x1, PEN.z1, PEN.x1, PEN.z2); fence(PEN.x2, PEN.z1, PEN.x2, PEN.z2);
+fence(PEN.x1, PEN.z2, -1.1, PEN.z2); fence(1.1, PEN.z2, PEN.x2, PEN.z2);
+sign('Rumah Capy', 1.8, .4, -2.6, .55, PEN.z2 + .1);
+// kolam rendam + yuzu
+const pool = new THREE.Group(); pool.position.set(-3.5, 0, -6.4); scene.add(pool);
+const rim = mesh(new THREE.TorusGeometry(1.1, .17, 10, 32), '#9aa5ad', 0, .14, 0, pool); rim.rotation.x = Math.PI / 2;
+cyl(1.05, 1.05, .1, new THREE.MeshStandardMaterial({ color: '#63c7e8', roughness: .15 }), 0, .07, 0, pool, 32);
+const yuzus = [0, 1, 2, 3].map(i => ball(.11, '#ffc22e', Math.cos(i * 1.7) * .6, .15, Math.sin(i * 2.3) * .6, pool));
+solid(-3.5, -6.4, 2.2, 2.2);
+// rumah jerami
+box(1.9, 1, .1, '#b98556', 3.6, .5, -7.7); box(.1, 1, 1.3, '#b98556', 2.65, .5, -7.1); box(.1, 1, 1.3, '#b98556', 4.55, .5, -7.1);
+[-1, 1].forEach(s => box(1.2, .1, 1.7, '#c4523f', 3.6 + s * .5, 1.22, -7.1).rotation.z = -s * .45);
+solid(3.6, -7.1, 2.1, 1.4);
+// tanaman & rumput
+function plant(x, z) {
+  cyl(.3, .22, .5, '#c96f4a', x, .25, z);
+  for (let i = 0; i < 9; i++) ball(rand(.16, .26), i % 2 ? '#4f9a52' : '#6bb35a', x + rand(-.25, .25), rand(.6, 1.1), z + rand(-.25, .25));
+  solid(x, z, .6, .6);
+}
+plant(-8.4, -8.4); plant(8.4, -8.4); plant(-8.4, 6.4); plant(8.4, 6.4);
+
+/* ---------- rak pakan (kiri) ---------- */
+[.5, 1.15, 1.8].forEach(y => box(.6, .08, 2.6, '#a8703f', -8.65, y, -1));
+[-2.3, .3].forEach(z => box(.6, 2.2, .1, '#8a5a33', -8.65, 1.1, z));
+for (let i = 0; i < 6; i++) {
+  box(.35, .45, .34, ['#e8a24a', '#7fb36a', '#d9705a'][i % 3], -8.65, 1.42, -2 + i * .4);
+  const c = mesh(new THREE.ConeGeometry(.07, .34, 8), '#f08a24', -8.6, .66, -2 + i * .4); c.rotation.x = Math.PI / 2;
+}
+cyl(.45, .36, .6, '#d9b36b', -8, .3, .9);
+for (let i = 0; i < 14; i++) ball(.11, i % 2 ? '#7fb93f' : '#f08a24', -8 + rand(-.25, .25), .62, .9 + rand(-.25, .25));
+sign('PAKAN (ambil di sini)', 2.4, .5, -8.87, 2.55, -1, Math.PI / 2);
+hitbox(1.4, 2.2, 3.4, -8.3, 1.1, -.6, { type: 'food' });
+solid(-8.5, -.6, 1, 3.4);
+/* ---------- tong sampah (kanan) ---------- */
+cyl(.45, .38, 1, '#4f8f62', 7.6, .5, -1.5); cyl(.49, .49, .1, '#3b6f4b', 7.6, 1.03, -1.5);
+sign('TEMPAT KOTORAN', 2, .45, 8.87, 2.1, -1.5, -Math.PI / 2);
+hitbox(1.1, 1.3, 1.1, 7.6, .65, -1.5, { type: 'bin' });
+solid(7.6, -1.5, .95, .95);
+/* ---------- kasir / toko ---------- */
+box(2.6, 1, .8, '#b0764a', -5.8, .5, 3.6); box(2.8, .1, 1, '#f0d3a2', -5.8, 1.05, 3.6);
+box(.5, .32, .4, '#5b6770', -6.4, 1.26, 3.6); box(.4, .26, .05, '#9fe0d0', -6.4, 1.55, 3.5);
+ball(.14, '#ffc22e', -5.2, 1.24, 3.6); cyl(.18, .2, .08, '#d9534f', -5.2, 1.14, 3.6);
+sign('TOKO AKSESORIS', 2.4, .5, -5.8, 2.3, 3.6, Math.PI);
+box(.06, 1, .06, '#8a5a33', -7, 1.6, 3.6); box(.06, 1, .06, '#8a5a33', -4.6, 1.6, 3.6);
+hitbox(2.8, 1.7, 1.1, -5.8, .85, 3.6, { type: 'shop' });
+solid(-5.8, 3.6, 2.8, 1);
+// sofa & karpet
+box(2.2, .4, .9, '#d9705a', 6, .35, 4.6); box(2.2, .7, .25, '#c45f4b', 6, .8, 5.05); solid(6, 4.75, 2.2, 1.1);
+const rug = mesh(new THREE.CircleGeometry(1.6, 40), '#e9b7a0', 0, .008, 3); rug.rotation.x = -Math.PI / 2; rug.castShadow = false;
+
+/* ================= CAPYBARA ================= */
+function furMat(base) {
+  return new THREE.MeshStandardMaterial({ roughness: 1, map: canvasTex(256, 256, g => {
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) {
+      g.strokeStyle = i % 2 ? 'rgba(70,38,15,.22)' : 'rgba(255,215,160,.2)';
+      const x = Math.random() * 256, y = Math.random() * 256;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-2, 2), y + rand(3, 9)); g.stroke();
+    }
+  }) });
+}
+function makeCapy(data, i) {
+  const fur = furMat(['#b07a48', '#8f5f3a', '#c4925a'][i % 3]);
+  const dark = '#5d3b25';
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  // badan gempal seperti tong, pantat bulat, tanpa ekor
+  const torso = mesh(new THREE.CapsuleGeometry(.36, .42, 10, 24), fur, 0, .52, -.05, body);
+  torso.rotation.x = Math.PI / 2; torso.scale.set(1, 1, 1.02);
+  ball(.37, fur, 0, .54, -.22, body);
+  const chest = ball(.3, fur, 0, .58, .25, body); chest.scale.set(1, 1.05, 1);
+  // kaki pendek
+  const legs = [[-.22, .25], [.22, .25], [-.24, -.33], [.24, -.33]].map(([x, z]) => {
+    const l = new THREE.Group(); l.position.set(x, .34, z); g.add(l);
+    cyl(.1, .075, .3, fur, 0, -.15, 0, l);
+    const foot = ball(.09, dark, 0, -.29, .03, l); foot.scale.set(1, .55, 1.3);
+    return l;
+  });
+  // kepala besar & moncong kotak khas capybara
+  const head = new THREE.Group(); head.position.set(0, .83, .43); body.add(head);
+  const skull = mesh(new THREE.CapsuleGeometry(.23, .12, 8, 20), fur, 0, .01, .04, head);
+  skull.rotation.x = Math.PI / 2;
+  const muzzle = mesh(new THREE.CapsuleGeometry(.165, .14, 8, 20), fur, 0, -.04, .27, head);
+  muzzle.rotation.x = Math.PI / 2; muzzle.scale.set(1.12, 1, 1);
+  const nose = ball(.15, '#8a6047', 0, -.035, .41, head); nose.scale.set(1.15, .92, .5);
+  [-1, 1].forEach(s => {
+    const n = ball(.028, '#2a170e', s * .075, .025, .478, head); n.scale.set(1, .6, .5);
+  });
+  box(.012, .07, .01, '#3a2113', 0, -.085, .485, head);
+  const mouth = mesh(new THREE.TorusGeometry(.05, .008, 6, 16, Math.PI), '#3a2113', 0, -.11, .465, head);
+  mouth.rotation.z = Math.PI;
+  const eyes = [-1, 1].map(s => {
+    const e = new THREE.Group(); e.position.set(s * .185, .085, .2); e.rotation.y = s * .65; head.add(e);
+    ball(.058, '#1b0f08', 0, 0, 0, e);
+    mesh(new THREE.SphereGeometry(.019, 8, 8), new THREE.MeshBasicMaterial({ color: '#fff' }), s * -.012, .022, .05, e);
+    const blush = ball(.05, '#f08f86', s * .225, -.055, .22, head); blush.scale.set(.3, .65, 1);
+    return e;
+  });
+  [-1, 1].forEach(s => {
+    const ear = new THREE.Group(); ear.position.set(s * .17, .23, -.06); ear.rotation.z = -s * .35; head.add(ear);
+    const o = ball(.085, fur, 0, 0, 0, ear); o.scale.set(.85, 1, .55);
+    const inn = ball(.05, dark, 0, .005, .035, ear); inn.scale.set(.85, 1, .45);
+  });
+  // noda lumpur
+  const mudMat = new THREE.MeshStandardMaterial({ color: '#4a2c14', roughness: 1, transparent: true });
+  const mud = [[.34, .65, .05], [-.33, .55, -.2], [.12, .86, -.18], [-.2, .8, .12], [.25, .5, -.45], [-.05, .68, -.56], [-.36, .58, .2]]
+    .map(([x, y, z]) => { const m = ball(rand(.07, .11), mudMat, x, y, z, body); m.scale.y = .7; return m; });
+  const foam = new THREE.Group(); body.add(foam);
+  const foamMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .3, transparent: true, opacity: .92 });
+  for (let k = 0; k < 46; k++) {
+    const u = Math.random() * Math.PI * 2, z = rand(-.55, .33);
+    const b = ball(rand(.05, .1), foamMat, Math.cos(u) * .36, .54 + Math.abs(Math.sin(u)) * .34, z, foam);
+    b.visible = false;
+  }
+  const accRoot = { kepala: new THREE.Group(), mata: new THREE.Group(), leher: new THREE.Group() };
+  accRoot.kepala.position.set(0, .25, .06); head.add(accRoot.kepala);
+  accRoot.mata.position.set(0, .085, .2); head.add(accRoot.mata);
+  accRoot.leher.position.set(0, .66, .38); body.add(accRoot.leher);
+  // gelembung kebutuhan
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true }));
+  bubble.scale.set(.42, .42, 1); bubble.position.set(0, 1.5, .2); g.add(bubble);
+  g.position.set([-1.6, 1.4, .2][i], 0, [-2.8, -3.6, -5.6][i]);
+  g.rotation.y = rand(-.5, .5);
+  g.scale.setScalar(i === 2 ? .9 : 1.05);
+  scene.add(g);
+  const c = { data, g, body, head, legs, eyes, mud, mudMat, foam, foamLv: 0, accRoot, bubble, icon: null,
+    state: 'idle', t: rand(1, 4), tx: 0, tz: 0, blink: rand(1, 4), phase: i * 2 };
+  hitbox(.85, 1.15, 1.35, 0, .6, .12, { type: 'capy', capy: c }, g);
+  applyAcc(c);
+  return c;
+}
+function buildAcc(id) {
+  const g = new THREE.Group();
+  if (id === 'yuzu') { ball(.12, '#ffb81f', 0, .08, -.02, g); const l = ball(.05, '#4f9a52', .04, .2, -.02, g); l.scale.set(1.3, .3, .7); }
+  if (id === 'bunga') { for (let i = 0; i < 5; i++) { const a = i * 1.257; ball(.055, '#ff9fc0', .13 + Math.cos(a) * .065, .02, Math.sin(a) * .065, g).scale.y = .5; } ball(.035, '#ffd23f', .13, .045, 0, g); }
+  if (id === 'jerami') { cyl(.25, .25, .022, '#e8c46a', 0, .015, -.03, g, 28); cyl(.14, .16, .13, '#e8c46a', 0, .07, -.02, g); cyl(.163, .163, .04, '#c4463a', 0, .035, -.02, g); }
+  if (id === 'pesta') { mesh(new THREE.ConeGeometry(.12, .34, 20), '#7a6ad8', 0, .16, -.02, g); ball(.045, '#ffd23f', 0, .34, -.02, g); }
+  if (id === 'mahkota') { const m = new THREE.MeshStandardMaterial({ color: '#ffcb30', metalness: .5, roughness: .3, side: THREE.DoubleSide });
+    mesh(new THREE.CylinderGeometry(.14, .12, .09, 20, 1, true), m, 0, .03, -.02, g);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; mesh(new THREE.ConeGeometry(.035, .1, 8), m, Math.cos(a) * .135, .12, Math.sin(a) * .135 - .02, g); }
+    ball(.028, '#e0364f', 0, .035, .115, g); }
+  if (id === 'kacamata') { [-1, 1].forEach(s => { const lens = new THREE.Group(); lens.position.set(s * .232, 0, .062); lens.rotation.y = s * .65; g.add(lens);
+      const glass = cyl(.072, .072, .014, '#1c1c28', 0, 0, 0, lens, 24); glass.rotation.x = Math.PI / 2;
+      mesh(new THREE.TorusGeometry(.075, .011, 8, 28), '#e0364f', 0, 0, .006, lens);
+      mesh(new THREE.SphereGeometry(.012, 8, 8), '#ffffff', -.025, .028, .012, lens); });
+    box(.34, .016, .016, '#e0364f', 0, .045, .13, g); }
+  const collar = c => { const t = mesh(new THREE.TorusGeometry(.265, .045, 10, 32), c, 0, 0, 0, g); t.rotation.x = 1.15; };
+  if (id === 'syal') { collar('#d9423a'); box(.1, .24, .05, '#d9423a', .12, -.3, .1, g); }
+  if (id === 'pita') { collar('#3b4a66'); [-1, 1].forEach(s => { const w = mesh(new THREE.ConeGeometry(.07, .13, 12), '#ff6f91', s * .065, -.23, .16, g); w.rotation.z = s * Math.PI / 2; }); ball(.035, '#ff6f91', 0, -.23, .17, g); }
+  if (id === 'lonceng') { collar('#2f8f83'); ball(.07, '#ffcb30', 0, -.27, .16, g); box(.08, .012, .02, '#7a5a10', 0, -.29, .225, g); }
+  return g;
+}
+function applyAcc(c) {
+  for (const slot in c.accRoot) {
+    c.accRoot[slot].clear();
+    if (c.data.acc[slot]) c.accRoot[slot].add(buildAcc(c.data.acc[slot]));
+  }
+}
+const capys = S.capys.map(makeCapy);
+
+const iconTex = {};
+function bubbleTex(e) {
+  return iconTex[e] || (iconTex[e] = canvasTex(128, 128, g => {
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill();
+    g.strokeStyle = '#8a5a33'; g.lineWidth = 6; g.stroke();
+    g.font = '66px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, 64, 70);
+  }));
+}
+
+/* ================= KOTORAN, LUMPUR, EFEK ================= */
+const poops = [], stains = [], fx = [];
+function freeSpot() {
+  for (let i = 0; i < 40; i++) {
+    const x = rand(PEN.x1 + .6, PEN.x2 - .6), z = rand(PEN.z1 + .7, PEN.z2 - .7);
+    if (!(x < -2 && z < -5) && !(x > 2.2 && z < -6)) return [x, z];
+  }
+  return [0, -3];
+}
+function addPoop(x, z) {
+  if (poops.length >= 10) return;
+  if (x === undefined) [x, z] = freeSpot();
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  for (let i = 0; i < 6; i++) {
+    const p = ball(.065, i % 2 ? '#4d3a1c' : '#5e4a24', rand(-.12, .12), .05 + (i > 3 ? .07 : 0), rand(-.12, .12), g);
+    p.scale.set(1.3, .85, .9); p.rotation.y = rand(0, 3);
+  }
+  const hit = hitbox(.55, .4, .55, 0, .15, 0, { type: 'poop' }, g);
+  poops.push(g); hit.userData.obj = g;
+}
+const stainTex = canvasTex(128, 128, g => {
+  g.fillStyle = '#5a3818';
+  for (let i = 0; i < 14; i++) { g.beginPath(); g.arc(64 + rand(-32, 32), 64 + rand(-32, 32), rand(9, 24), 0, 7); g.fill(); }
+});
+function addStain() {
+  if (stains.length >= 5) return;
+  const [x, z] = freeSpot();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.95, .95), new THREE.MeshStandardMaterial({ map: stainTex, transparent: true, depthWrite: false }));
+  m.rotation.set(-Math.PI / 2, 0, rand(0, 6)); m.position.set(x, .025 + stains.length * .001, z); scene.add(m);
+  const hit = hitbox(.9, .2, .9, x, .1, z, { type: 'stain' });
+  hit.userData.obj = m; m.userData = { hit, left: 1 }; stains.push(m);
+}
+function removeTarget(t) { const i = targets.indexOf(t); if (i >= 0) targets.splice(i, 1); }
+function particle(e, pos, n = 1, up = .6) {
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(64, 64, g => { g.font = '48px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, 32, 36); }), transparent: true }));
+    s.position.copy(pos).add(new THREE.Vector3(rand(-.3, .3), rand(0, .3), rand(-.3, .3)));
+    s.scale.setScalar(.18); scene.add(s); fx.push({ s, life: 1, v: up });
+  }
+}
+
+/* ================= HUD ================= */
+const TOOLS = [
+  { ic: '✋', name: 'Elus' }, { ic: '🥕', name: 'Pakan' }, { ic: '🧼', name: 'Sabun' },
+  { ic: '🚿', name: 'Bilas' }, { ic: '⛏️', name: 'Sekop' }, { ic: '🧹', name: 'Sapu' },
+];
+let tool = 0, food = 0, scooped = 0;
+TOOLS.forEach((t, i) => {
+  const d = document.createElement('div'); d.className = 'slot panel';
+  d.innerHTML = `<em>${i + 1}</em><u></u><span>${t.ic}</span>${t.name}`;
+  d.onclick = () => setTool(i); $('hotbar').appendChild(d);
+});
+// benda yang dipegang di tangan (tampilan first person)
+const hand = new THREE.Group(); camera.add(hand);
+function setTool(i) {
+  tool = i;
+  [...$('hotbar').children].forEach((d, k) => d.classList.toggle('on', k === i));
+  hand.clear();
+  const t = new THREE.Group(); t.position.set(.34, -.27, -.62); hand.add(t);
+  const skin = '#f1c29a';
+  const arm = cyl(.032, .045, .42, skin, .11, -.2, .02, t); arm.rotation.set(-.2, 0, .55);
+  ball(.043, skin, 0, -.02, 0, t).scale.set(1, .8, 1.2);
+  if (i === 1 && food > 0) { const c = mesh(new THREE.ConeGeometry(.045, .26, 10), '#f08a24', -.02, .07, -.07, t); c.rotation.x = -1.9; ball(.045, '#5aa63c', -.02, .1, .06, t); }
+  if (i === 2) box(.13, .07, .18, '#ff9fc0', -.01, .06, -.02, t);
+  if (i === 3) { const n = cyl(.028, .028, .25, '#4a9fd4', -.02, .06, -.08, t); n.rotation.x = 1.4; const h = cyl(.065, .04, .06, '#cfd8dc', -.02, .085, -.22, t); h.rotation.x = 1.4; }
+  if (i === 4) { const s = cyl(.018, .018, .5, '#a8703f', -.03, -.01, -.2, t); s.rotation.x = 1.75; box(.17, .03, .17, '#8d9aa3', -.03, -.06, -.47, t);
+    for (let k = 0; k < scooped; k++) ball(.035, '#4d3a1c', -.08 + (k % 3) * .05, -.02, -.43 - Math.floor(k / 3) * .06, t); }
+  if (i === 5) { const s = cyl(.018, .018, .55, '#a8703f', -.05, -.02, -.2, t); s.rotation.x = 1.9; box(.22, .12, .06, '#e8c46a', -.05, -.14, -.48, t); }
+  t.traverse(o => { o.castShadow = o.receiveShadow = false; });
+  updateHUD();
+}
+
+let toastT;
+function toast(msg) {
+  $('toast').textContent = msg; $('toast').style.opacity = 1;
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').style.opacity = 0, 2000);
+}
+const need = () => 60 + (S.level - 1) * 50;
+function reward(coins, xp, msg) {
+  S.coins += coins; S.xp += xp; sfx.coin();
+  let text = `${msg}  +${coins}🪙 +${xp} EXP`;
+  while (S.xp >= need()) {
+    S.xp -= need(); S.level++; const bonus = S.level * 25; S.coins += bonus;
+    text = `🎉 Naik level ${S.level}! Bonus ${bonus}🪙`; setTimeout(sfx.level, 150);
+  }
+  toast(text); updateHUD(); save();
+}
+function updateHUD() {
+  $('coins').textContent = '🪙 ' + S.coins; $('lv').textContent = S.level;
+  $('xpt').textContent = `${S.xp}/${need()} EXP`; $('xp').style.width = S.xp / need() * 100 + '%';
+  const u = [...$('hotbar').children];
+  u[1].querySelector('u').textContent = food; u[4].querySelector('u').textContent = scooped || '';
+  const bar = (label, v) => `<div class="row">${label}<div class="bar"><i style="width:${v}%;background:${v < 35 ? '#e05a47' : v < 65 ? '#f0a830' : '#7cb342'}"></i></div></div>`;
+  $('status').innerHTML = S.capys.map(c => `<div class="capy"><b>🦫 ${c.name}</b>${bar('Kenyang', c.food)}${bar('Bersih', c.clean)}${bar('Senang', c.love)}</div>`).join('')
+    + `<div>🏠 Kandang: ${penClean()}% bersih</div>`;
+  const hungry = S.capys.find(c => c.food < 55), dirty = S.capys.find(c => c.clean < 55);
+  $('task').textContent = '📋 ' + (scooped >= 5 ? 'Sekop penuh, buang ke tempat kotoran'
+    : hungry ? `${hungry.name} lapar, beri makan`
+    : dirty ? `${dirty.name} kotor, mandikan`
+    : poops.length ? `Bersihkan ${poops.length} kotoran di kandang`
+    : scooped ? 'Buang isi sekop ke tempat kotoran'
+    : stains.length ? 'Sapu lumpur di kandang'
+    : 'Semua beres! Elus capybara atau belanja di toko');
+}
+const penClean = () => Math.max(0, 100 - poops.length * 9 - stains.length * 11);
+
+/* ================= AKSI ================= */
+const ray = new THREE.Raycaster(); ray.far = 2.9;
+let aim = null, holding = false, progress = 0, cooldown = 0;
+function findTarget() {
+  ray.setFromCamera({ x: 0, y: 0 }, camera);
+  scene.updateMatrixWorld();
+  const hits = ray.intersectObjects(targets, false);
+  if (!hits.length) return null;
+  // alat bersih-bersih diprioritaskan ke benda yang sesuai
+  const want = tool === 4 ? 'poop' : tool === 5 ? 'stain' : null;
+  return ((want && hits.find(h => h.object.userData.type === want)) || hits[0]).object;
+}
+function promptFor(t) {
+  if (!t) return '';
+  const d = t.userData, c = d.capy;
+  if (d.type === 'food') return food >= 5 ? 'Kantong pakan penuh' : '[Klik] Ambil pakan';
+  if (d.type === 'bin') return scooped ? '[Klik] Buang kotoran' : 'Tempat kotoran';
+  if (d.type === 'shop') return '[Klik] Buka toko';
+  if (d.type === 'poop') return tool === 4 ? '[Klik] Sekop kotoran' : 'Pakai sekop (5)';
+  if (d.type === 'stain') return tool === 5 ? '[Tahan] Sapu lumpur' : 'Pakai sapu (6)';
+  const n = c.data.name;
+  return [`[Klik] Elus ${n}`, food ? `[Klik] Beri makan ${n}` : 'Ambil pakan dulu di rak',
+    `[Tahan] Sabuni ${n}`, c.foamLv > 0 ? `[Tahan] Bilas ${n}` : 'Sabuni dulu (3)',
+    `${n} bukan kotoran 😆`, `${n}: "jangan disapu ya"`][tool];
+}
+function press() { // aksi sekali klik
+  const t = aim; if (!t) return;
+  const d = t.userData, c = d.capy;
+  if (c && tool < 2 && (c.state === 'eat' || c.state === 'happy')) return; // tunggu animasinya selesai
+  if (d.type === 'food') {
+    if (food >= 5) return;
+    food = 5; sfx.scoop(); toast('Dapat 5 porsi pakan 🥕'); setTool(1);
+  } else if (d.type === 'shop') openShop();
+  else if (d.type === 'bin' && scooped) {
+    const n = scooped; scooped = 0; setTool(tool); reward(n * 6, n * 7, 'Kotoran dibuang!');
+  } else if (d.type === 'poop' && tool === 4) {
+    if (scooped >= 5) { sfx.no(); return toast('Sekop penuh! Buang dulu'); }
+    const g = d.obj; scene.remove(g); poops.splice(poops.indexOf(g), 1); removeTarget(t);
+    scooped++; sfx.scoop(); setTool(4); reward(2, 3, 'Disekop');
+  } else if (d.type === 'capy' && tool === 0) {
+    c.state = 'happy'; c.t = 1.6; particle('💗', c.g.position.clone().setY(1.2), 5); sfx.pet();
+    if (c.data.love < 90) { c.data.love = Math.min(100, c.data.love + 12); reward(3, 5, `${c.data.name} senang dielus`); }
+    else { sfx.squeak(); toast(`${c.data.name} sudah bahagia banget`); }
+  } else if (d.type === 'capy' && tool === 1) {
+    if (!food) { sfx.no(); return toast('Ambil pakan di rak sebelah kiri dulu'); }
+    if (c.data.food >= 85) { sfx.no(); return toast(`${c.data.name} masih kenyang`); }
+    const gain = Math.min(35, 100 - c.data.food);
+    food--; c.data.food += gain; c.data.love = Math.min(100, c.data.love + 5);
+    c.state = 'eat'; c.t = 2.4; sfx.eat(); particle('🥬', c.g.position.clone().setY(1.1), 3);
+    setTool(1); reward(Math.round(gain / 4), Math.round(gain / 3), `${c.data.name} nyam nyam`);
+  }
+  updateHUD();
+}
+function hold(dt) { // aksi ditahan
+  const t = aim, d = t && t.userData, c = d && d.capy;
+  let bar = -1;
+  if (d && d.type === 'capy' && tool === 2) {
+    if (c.data.clean >= 85 && c.foamLv === 0) { if (cooldown <= 0) { toast(`${c.data.name} sudah bersih`); cooldown = 1.5; } }
+    else {
+      c.state = 'bath'; c.t = .4;
+      const was = c.foamLv; c.foamLv = Math.min(1, c.foamLv + dt / 2); bar = c.foamLv;
+      if (Math.random() < dt * 8) particle('🫧', c.g.position.clone().setY(1), 1);
+      if (was < 1 && c.foamLv >= 1) { toast('Sudah berbusa! Sekarang bilas 🚿 (4)'); sfx.squeak(); }
+    }
+  } else if (d && d.type === 'capy' && tool === 3 && c.foamLv > 0) {
+    c.state = 'bath'; c.t = .4;
+    const step = Math.min(c.foamLv, dt / 2.2);
+    c.foamLv -= step; c.rinsed = (c.rinsed || 0) + step;
+    c.data.clean = Math.min(100, c.data.clean + step * (100 - c.data.clean) / (c.foamLv + step));
+    if (Math.random() < dt * 14) particle('💧', c.g.position.clone().setY(1.2), 1, -.7);
+    bar = 1 - c.foamLv;
+    if (c.foamLv < .001) {
+      c.foamLv = 0; const q = c.rinsed; c.rinsed = 0;
+      c.state = 'happy'; c.t = 1.5; particle('✨', c.g.position.clone().setY(1.1), 7);
+      c.data.love = Math.min(100, c.data.love + 8);
+      reward(Math.round(18 * q), Math.round(24 * q), `${c.data.name} wangi!`);
+    }
+  } else if (d && d.type === 'stain' && tool === 5) {
+    const m = d.obj; m.userData.left -= dt / 1.4; m.material.opacity = Math.max(0, m.userData.left);
+    bar = 1 - m.userData.left; hand.position.x = Math.sin(performance.now() / 70) * .08;
+    if (m.userData.left <= 0) {
+      scene.remove(m); stains.splice(stains.indexOf(m), 1); removeTarget(t); aim = null;
+      reward(7, 9, 'Lantai kinclong!');
+    }
+  }
+  $('progress').style.display = bar >= 0 ? 'block' : 'none';
+  if (bar >= 0) $('progress').firstElementChild.style.width = bar * 100 + '%';
+}
+
+/* ================= TOKO ================= */
+let chosen = 0, paused = true;
+function renderShop() {
+  $('shopCoins').textContent = S.coins + ' 🪙';
+  $('who').innerHTML = '';
+  S.capys.forEach((c, i) => {
+    const b = document.createElement('button'); b.textContent = 'Pakaikan ke ' + c.name;
+    b.className = i === chosen ? 'on' : ''; b.onclick = () => { chosen = i; renderShop(); }; $('who').appendChild(b);
+  });
+  $('items').innerHTML = '';
+  ITEMS.forEach(it => {
+    const own = S.owned.includes(it.id), worn = S.capys[chosen].acc[it.slot] === it.id;
+    const d = document.createElement('div'); d.className = 'item panel';
+    d.innerHTML = `<div class="ic">${it.ic}</div><b>${it.name}</b><br><small>${it.slot}</small><br>`;
+    const b = document.createElement('button');
+    b.textContent = worn ? 'Lepas' : own ? 'Pakai' : S.level < it.lv ? `🔒 Level ${it.lv}` : `Beli ${it.price}🪙`;
+    b.disabled = !own && (S.level < it.lv || S.coins < it.price);
+    b.onclick = () => {
+      if (!own) { S.coins -= it.price; S.owned.push(it.id); sfx.coin(); }
+      if (worn) delete S.capys[chosen].acc[it.slot]; else S.capys[chosen].acc[it.slot] = it.id;
+      applyAcc(capys[chosen]); sfx.squeak(); save(); updateHUD(); renderShop();
+    };
+    d.appendChild(b); $('items').appendChild(d);
+  });
+}
+function openShop() {
+  paused = true; holding = false; keys = {};
+  if (document.pointerLockElement) document.exitPointerLock();
+  renderShop(); $('shop').style.display = 'flex';
+}
+
+/* ================= KONTROL ================= */
+let keys = {}, yaw = 0, pitch = -.18, joy = { x: 0, y: 0 };
+const canvas = renderer.domElement;
+function lock() {
+  if (isTouch) return;
+  try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
+function resume() { $('start').style.display = $('shop').style.display = 'none'; paused = false; lock(); }
+function pause() { paused = true; holding = false; keys = {}; $('play').textContent = 'Lanjut main'; $('start').style.display = 'flex'; }
+$('play').onclick = () => { if (!ac) try { ac = new AudioContext(); } catch (e) {} resume(); };
+$('reset').onclick = () => {
+  if ($('reset').dataset.sure) { S = fresh(); save(); try { localStorage.removeItem(SAVE); } catch (e) {} resetting = true; location.reload(); }
+  else { $('reset').dataset.sure = 1; $('reset').textContent = 'Klik lagi untuk yakin'; }
+};
+let resetting = false;
+$('closeShop').onclick = resume;
+$('shopBtn').onclick = () => { if (!paused) openShop(); };
+let wasLocked = false;
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  if (!locked && wasLocked && !paused) pause();
+  wasLocked = locked;
+});
+const look = (dx, dy, s) => { yaw -= dx * s; pitch = clamp(pitch - dy * s, -1.35, 1.2); };
+function actStart() { if (paused) return; holding = true; aim = findTarget(); press(); }
+const actEnd = () => { holding = false; };
+let drag = null, lookId = null, last = null;
+canvas.addEventListener('pointerdown', e => {
+  if (paused) return;
+  if (isTouch) { lookId = e.pointerId; last = [e.clientX, e.clientY]; return; }
+  if (e.button !== 0) return;
+  if (document.pointerLockElement) return actStart();
+  // mode cadangan tanpa pointer lock: seret untuk melihat, klik/tahan untuk aksi
+  drag = { x: e.clientX, y: e.clientY, moved: 0, time: performance.now() };
+  lock();
+});
+addEventListener('pointermove', e => {
+  if (paused) return;
+  if (document.pointerLockElement) return look(e.movementX, e.movementY, .0023);
+  if (isTouch && e.pointerId === lookId) { look(e.clientX - last[0], e.clientY - last[1], .006); last = [e.clientX, e.clientY]; }
+  else if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    look(dx, dy, .005); drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+  }
+});
+addEventListener('pointerup', e => {
+  if (e.pointerId === lookId) lookId = null;
+  if (drag) { if (drag.moved < 6 && !document.pointerLockElement && performance.now() - drag.time < 300) { actStart(); actEnd(); } drag = null; }
+  if (!isTouch) actEnd();
+});
+addEventListener('keydown', e => {
+  if (e.code === 'Escape') { if ($('shop').style.display === 'flex') { $('shop').style.display = 'none'; pause(); } else if (!paused) pause(); return; }
+  if (e.code === 'KeyB') { if (!paused) openShop(); else if ($('shop').style.display === 'flex') resume(); return; }
+  if (paused) return;
+  keys[e.code] = true;
+  if (e.code.startsWith('Digit')) { const n = +e.code.slice(5) - 1; if (n >= 0 && n < 6) setTool(n); }
+  if ((e.code === 'KeyE' || e.code === 'Space') && !e.repeat) { e.preventDefault(); actStart(); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE' || e.code === 'Space') actEnd(); });
+addEventListener('blur', () => { keys = {}; holding = false; });
+addEventListener('wheel', e => { if (!paused) setTool((tool + (e.deltaY > 0 ? 1 : 5)) % 6); });
+// sentuh
+const joyEl = $('joy'), knob = $('knob'); let joyId = null;
+function joyMove(e) {
+  const r = joyEl.getBoundingClientRect();
+  let x = (e.clientX - r.left - r.width / 2) / 45, y = (e.clientY - r.top - r.height / 2) / 45;
+  const l = Math.max(1, Math.hypot(x, y)); joy.x = x / l; joy.y = y / l;
+  knob.style.transform = `translate(${joy.x * 35}px,${joy.y * 35}px)`;
+}
+joyEl.addEventListener('pointerdown', e => { joyId = e.pointerId; joyEl.setPointerCapture(joyId); joyMove(e); });
+joyEl.addEventListener('pointermove', e => { if (e.pointerId === joyId) joyMove(e); });
+['pointerup', 'pointercancel'].forEach(n => joyEl.addEventListener(n, () => { joyId = null; joy = { x: 0, y: 0 }; knob.style.transform = ''; }));
+$('act').addEventListener('pointerdown', e => { e.preventDefault(); $('act').setPointerCapture(e.pointerId); actStart(); });
+['pointerup', 'pointercancel'].forEach(n => $('act').addEventListener(n, actEnd));
+
+/* ================= LOOP ================= */
+const blocked = (x, z) => x < -8.65 || x > 8.65 || z < -8.65 || z > 6.65 ||
+  solids.some(s => x > s[0] - .25 && x < s[1] + .25 && z > s[2] - .25 && z < s[3] + .25) ||
+  capys.some(c => Math.hypot(c.g.position.x - x, c.g.position.z - z) < .55 &&
+    Math.hypot(c.g.position.x - x, c.g.position.z - z) < Math.hypot(c.g.position.x - camera.position.x, c.g.position.z - camera.position.z));
+
+function movePlayer(dt) {
+  let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
+  let r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
+  const l = Math.hypot(f, r); if (l > 1) { f /= l; r /= l; }
+  const speed = (keys.ShiftLeft ? 4.6 : 2.8) * dt;
+  const dx = (-Math.sin(yaw) * f + Math.cos(yaw) * r) * speed, dz = (-Math.cos(yaw) * f - Math.sin(yaw) * r) * speed;
+  const p = camera.position;
+  if (!blocked(p.x + dx, p.z)) p.x += dx;
+  if (!blocked(p.x, p.z + dz)) p.z += dz;
+  p.y = 1.55 + (l > .1 ? Math.sin(performance.now() / 110) * .025 : 0);
+  camera.rotation.set(pitch, yaw, 0);
+}
+function updateCapy(c, dt, time) {
+  const p = c.g.position;
+  c.t -= dt;
+  const busy = c.state === 'bath' || c.state === 'eat' || c.state === 'happy';
+  if (c.t <= 0) {
+    if (!busy && c.state === 'idle' && Math.random() < .65) { [c.tx, c.tz] = freeSpot(); c.state = 'walk'; c.t = 7; }
+    else if (!busy && c.state === 'idle' && Math.random() < .5) { c.state = 'sit'; c.t = rand(3, 7); }
+    else { c.state = 'idle'; c.t = rand(2, 5); }
+  }
+  let walking = false;
+  if (c.state === 'walk') {
+    const dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz);
+    const nx = p.x + dx / d * .55 * dt, nz = p.z + dz / d * .55 * dt;
+    const bump = capys.some(o => o !== c && Math.hypot(o.g.position.x - nx, o.g.position.z - nz) < 1) ||
+      Math.hypot(camera.position.x - nx, camera.position.z - nz) < .85;
+    if (d < .15 || bump || solids.some(s => nx > s[0] - .4 && nx < s[1] + .4 && nz > s[2] - .4 && nz < s[3] + .4)) { c.state = 'idle'; c.t = rand(.5, 2); }
+    else {
+      walking = true; p.x = nx; p.z = nz;
+      const diff = Math.atan2(dx, dz) - c.g.rotation.y;
+      c.g.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 5);
+    }
+  }
+  c.legs.forEach((l, i) => { l.rotation.x = walking ? Math.sin(time * 7 + (i === 1 || i === 2 ? Math.PI : 0)) * .4 : 0; });
+  const sit = c.state === 'sit';
+  c.body.position.y += ((sit ? -.16 : 0) - c.body.position.y) * dt * 4;
+  c.legs.forEach(l => l.scale.y = sit ? .5 : 1); c.legs.forEach(l => l.position.y = sit ? .18 : .34);
+  c.body.scale.y = 1 + Math.sin(time * 2 + c.phase) * .012;
+  c.head.rotation.x = c.state === 'eat' ? .25 + Math.sin(time * 14) * .09 : c.state === 'happy' ? -.18 : walking ? Math.sin(time * 7) * .03 : 0;
+  c.head.rotation.z = c.state === 'happy' ? Math.sin(time * 6) * .14 : 0;
+  c.blink -= dt; if (c.blink < -.13) c.blink = rand(2, 5);
+  c.eyes.forEach(e => e.scale.y = c.blink < 0 || c.state === 'happy' ? .18 : 1);
+  // kotor & busa
+  const dirt = clamp((75 - c.data.clean) / 60, 0, 1);
+  c.mud.forEach((m, i) => m.visible = dirt * c.mud.length > i); c.mudMat.opacity = .55 + dirt * .45;
+  const n = Math.round(c.foamLv * c.foam.children.length);
+  c.foam.children.forEach((b, i) => b.visible = i < n);
+  const d = c.data, icon = d.food < 45 ? '🥕' : d.clean < 45 ? '🛁' : d.love < 35 ? '💗' : null;
+  c.bubble.visible = !!icon && !busy;
+  if (icon && icon !== c.icon) { c.bubble.material.map = bubbleTex(icon); c.bubble.material.needsUpdate = true; c.icon = icon; }
+  c.bubble.position.y = 1.45 + Math.sin(time * 3 + c.phase) * .05;
+}
+
+let poopT = 14, stainT = 30, slowT = 0;
+[[-.9, -1.9], [2.2, -3], [-2.6, -4]].forEach(p => addPoop(...p));
+addStain(); addStain();
+setTool(0);
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05), time = clock.elapsedTime;
+  if (!paused) {
+    movePlayer(dt); cooldown -= dt;
+    hand.position.x *= .8; hand.position.y = Math.sin(time * 2) * .006 - (holding ? Math.abs(Math.sin(time * 10)) * .025 : 0);
+    aim = findTarget();
+    const text = promptFor(aim);
+    $('prompt').style.display = text ? 'block' : 'none';
+    $('prompt').textContent = isTouch ? text.replace('[Klik]', '[AKSI]').replace('[Tahan]', '[Tahan AKSI]') : text;
+    if (holding) hold(dt); else $('progress').style.display = 'none';
+    capys.forEach(c => updateCapy(c, dt, time));
+    if ((poopT -= dt) < 0) { poopT = rand(18, 30); addPoop(); }
+    if ((stainT -= dt) < 0) { stainT = rand(30, 50); addStain(); }
+    if ((slowT += dt) > 1) {
+      S.capys.forEach(c => {
+        c.food = Math.max(0, c.food - .35 * slowT);
+        c.clean = Math.max(0, c.clean - (.22 + stains.length * .03 + poops.length * .015) * slowT);
+        c.love = Math.max(0, c.love - .2 * slowT);
+      });
+      slowT = 0; updateHUD(); if (!resetting) save();
+    }
+  } else { camera.rotation.set(pitch, yaw, 0); capys.forEach(c => updateCapy(c, 0, time)); }
+  yuzus.forEach((y, i) => y.position.y = .14 + Math.sin(time * 2 + i) * .02);
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.life -= dt; f.s.position.y += f.v * dt; f.s.material.opacity = clamp(f.life * 2, 0, 1);
+    if (f.life <= 0) { scene.remove(f.s); f.s.material.map.dispose(); f.s.material.dispose(); fx.splice(i, 1); }
+  }
+  renderer.render(scene, camera);
+});
+window.gameReady = true;
+window.__game = { camera, capys, poops, stains, state: () => S, setView: (x, z, y, p) => { camera.position.set(x, 1.55, z); yaw = y; pitch = p; }, setTool };
+</script>
+</body>
+</html>
